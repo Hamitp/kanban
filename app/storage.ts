@@ -1,5 +1,6 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { AppData, LocalWorkspace, WorkspaceStore } from "./types";
+import { mergeCalendarEvents } from "./workspaceManagement.ts";
 import type { DesktopSaveInfo } from "./desktop";
 
 const DB_NAME = "akis-workspace";
@@ -541,7 +542,7 @@ function normalizeCalendarEvent(value: unknown, fallbackTimestamp: string): Unkn
     createdAt,
     updatedAt: timestampValue(value.updatedAt, createdAt),
   };
-  for (const key of ["startTime", "endTime", "projectId"]) {
+  for (const key of ["startTime", "endTime"]) {
     if (!optionalString(event, key, value[key])) return null;
   }
   return event;
@@ -613,9 +614,6 @@ export function normalizeWorkspaceData(value: unknown): AppData | null {
       }
     }
   }
-  for (const event of normalizedCalendarEvents) {
-    if (event.projectId && !projectIds.has(event.projectId)) delete event.projectId;
-  }
   const result: UnknownRecord = {
     version: 2,
     workspaceName: stringValue(wrapped.workspaceName, "Akis Calisma Alani"),
@@ -660,14 +658,25 @@ function normalizeLocalWorkspace(value: unknown): LocalWorkspace | null {
 }
 
 export function normalizeWorkspaceStore(value: unknown): WorkspaceStore | null {
-  if (isRecord(value) && (value.version === 2 || value.version === 3 || value.version === 4) && Array.isArray(value.workspaces)) {
+  if (isRecord(value) && (value.version === 2 || value.version === 3 || value.version === 4 || value.version === 5) && Array.isArray(value.workspaces)) {
     const workspaces = value.workspaces.map(normalizeLocalWorkspace);
     if (workspaces.some((workspace) => !workspace)) return null;
     const normalized = workspaces as LocalWorkspace[];
     if (normalized.length === 0 || new Set(normalized.map((workspace) => workspace.id)).size !== normalized.length) return null;
+    if (value.version === 5 && !Array.isArray(value.calendarEvents)) return null;
+    const topLevelEvents = normalizedRecordArray(
+      Array.isArray(value.calendarEvents) ? value.calendarEvents : [],
+      (event) => normalizeCalendarEvent(event, timestampValue(value.updatedAt)),
+    );
+    if (!topLevelEvents) return null;
+    let calendarEvents = mergeCalendarEvents([], topLevelEvents as unknown as AppData["calendarEvents"], "global");
+    const migratedWorkspaces = normalized.map((workspace) => {
+      calendarEvents = mergeCalendarEvents(calendarEvents, workspace.data.calendarEvents, workspace.id);
+      return { ...workspace, data: { ...workspace.data, calendarEvents: [] } };
+    });
     const activeWorkspaceId = identifier(value.activeWorkspaceId);
-    const active = normalized.find((workspace) => workspace.id === activeWorkspaceId && !workspace.archived);
-    const fallback = normalized.find((workspace) => !workspace.archived);
+    const active = migratedWorkspaces.find((workspace) => workspace.id === activeWorkspaceId && !workspace.archived);
+    const fallback = migratedWorkspaces.find((workspace) => !workspace.archived);
     if (!fallback) return null;
     const rawPreferences = isRecord(value.preferences) ? value.preferences : {};
     const language = LANGUAGES.has(rawPreferences.language as string) ? rawPreferences.language as "tr" | "en" : undefined;
@@ -675,13 +684,14 @@ export function normalizeWorkspaceStore(value: unknown): WorkspaceStore | null {
       ? rawPreferences.defaultCurrency as "TRY" | "USD" | "EUR" | "GBP"
       : "TRY";
     return {
-      version: 4,
+      version: 5,
       activeWorkspaceId: active?.id ?? fallback.id,
-      workspaces: normalized,
+      workspaces: migratedWorkspaces,
+      calendarEvents,
       preferences: {
         language,
         defaultCurrency,
-        freshInstallation: (value.version === 3 || value.version === 4) && rawPreferences.freshInstallation === true,
+        freshInstallation: (value.version === 3 || value.version === 4 || value.version === 5) && rawPreferences.freshInstallation === true,
       },
       updatedAt: timestampValue(value.updatedAt, fallback.updatedAt),
     };
@@ -690,7 +700,7 @@ export function normalizeWorkspaceStore(value: unknown): WorkspaceStore | null {
   if (!legacy) return null;
   const name = "Kişisel Alanım";
   return {
-    version: 4,
+    version: 5,
     activeWorkspaceId: "workspace-personal",
     workspaces: [{
       id: "workspace-personal",
@@ -699,8 +709,9 @@ export function normalizeWorkspaceStore(value: unknown): WorkspaceStore | null {
       archived: false,
       createdAt: legacy.updatedAt,
       updatedAt: legacy.updatedAt,
-      data: { ...legacy, workspaceName: name },
+      data: { ...legacy, workspaceName: name, calendarEvents: [] },
     }],
+    calendarEvents: legacy.calendarEvents,
     preferences: { defaultCurrency: "TRY", freshInstallation: false },
     updatedAt: legacy.updatedAt,
   };

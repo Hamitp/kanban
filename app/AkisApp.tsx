@@ -83,10 +83,12 @@ import {
   createFreshWorkspaceStore,
   deleteArchivedWorkspace,
   getActiveWorkspace,
+  mergeCalendarEvents,
   renameWorkspace,
   restoreWorkspace,
   switchWorkspace,
   updateActiveWorkspaceData,
+  updateGlobalCalendarEvents,
   setWorkspacePreferences,
 } from "./workspaceManagement";
 import {
@@ -204,8 +206,8 @@ export default function AkisApp() {
   const [toast, setToast] = useState<{ message: string; undo?: boolean } | null>(null);
   const [historyVersion, setHistoryVersion] = useState(0);
   const latestDataRef = useRef<WorkspaceStore | null>(workspaceStore);
-  const pastRef = useRef<AppData[]>([]);
-  const futureRef = useRef<AppData[]>([]);
+  const pastRef = useRef<WorkspaceStore[]>([]);
+  const futureRef = useRef<WorkspaceStore[]>([]);
   const hydrated = useRef(false);
   const activeWorkspace = workspaceStore ? getActiveWorkspace(workspaceStore) : null;
   const data = activeWorkspace?.data ?? null;
@@ -299,36 +301,38 @@ export default function AkisApp() {
     return () => window.removeEventListener("keydown", handler);
   });
 
-  const commit = useCallback((updater: (current: AppData) => AppData, track = true) => {
+  const commitStore = useCallback((updater: (current: WorkspaceStore) => WorkspaceStore, track = true) => {
     setWorkspaceStore((currentStore) => {
       if (!currentStore) return currentStore;
-      const current = getActiveWorkspace(currentStore)?.data;
-      if (!current) return currentStore;
       if (track) {
-        pastRef.current = [...pastRef.current.slice(-39), current];
+        pastRef.current = [...pastRef.current.slice(-39), currentStore];
         futureRef.current = [];
       }
-      return updateActiveWorkspaceData(currentStore, updater, now());
+      return updater(currentStore);
     });
     if (track) setHistoryVersion((value) => value + 1);
   }, []);
 
+  const commit = useCallback((updater: (current: AppData) => AppData, track = true) => {
+    commitStore((currentStore) => updateActiveWorkspaceData(currentStore, updater, now()), track);
+  }, [commitStore]);
+
   function undo() {
-    if (!data || pastRef.current.length === 0) return;
+    if (!workspaceStore || pastRef.current.length === 0) return;
     const previous = pastRef.current[pastRef.current.length - 1];
     pastRef.current = pastRef.current.slice(0, -1);
-    futureRef.current = [data, ...futureRef.current.slice(0, 39)];
-    setWorkspaceStore((current) => current ? updateActiveWorkspaceData(current, () => previous, now()) : current);
+    futureRef.current = [workspaceStore, ...futureRef.current.slice(0, 39)];
+    setWorkspaceStore(previous);
     setToast({ message: language === "tr" ? "Son işlem geri alındı" : "Last action undone" });
     setHistoryVersion((value) => value + 1);
   }
 
   function redo() {
-    if (!data || futureRef.current.length === 0) return;
+    if (!workspaceStore || futureRef.current.length === 0) return;
     const next = futureRef.current[0];
     futureRef.current = futureRef.current.slice(1);
-    pastRef.current = [...pastRef.current.slice(-39), data];
-    setWorkspaceStore((current) => current ? updateActiveWorkspaceData(current, () => next, now()) : current);
+    pastRef.current = [...pastRef.current.slice(-39), workspaceStore];
+    setWorkspaceStore(next);
     setToast({ message: language === "tr" ? "İşlem yeniden uygulandı" : "Action redone" });
     setHistoryVersion((value) => value + 1);
   }
@@ -1096,6 +1100,7 @@ export default function AkisApp() {
           <ShellContent
             screen={screen}
             data={data}
+            store={workspaceStore!}
             workspaces={workspaceStore!.workspaces}
             activeWorkspaceId={workspaceStore!.activeWorkspaceId}
             language={language}
@@ -1167,8 +1172,7 @@ export default function AkisApp() {
                     const tasks = boards.reduce((sum, board) => sum + Object.keys(board.tasks).length, 0);
                     const payments = project?.finance?.payments.length ?? 0;
                     const issues = data.issues.filter((item) => item.projectId === id).length;
-                    const calendarLinks = data.calendarEvents.filter((item) => item.projectId === id).length;
-                    return `“${project?.name ?? "Proje"}” ile birlikte ${boards.length} Kanban panosu, ${maps.length} zihin haritası, ${tasks} görev, ${issues} sorun analizi ve ${payments} tahsilat kaydı kalıcı olarak silinecek. ${calendarLinks} takvim kaydının proje bağlantısı kaldırılacak. Bu işlem geri alınamaz. Devam edilsin mi?`;
+                    return `“${project?.name ?? "Proje"}” ile birlikte ${boards.length} Kanban panosu, ${maps.length} zihin haritası, ${tasks} görev, ${issues} sorun analizi ve ${payments} tahsilat kaydı kalıcı olarak silinecek. Global takvim kayıtları etkilenmeyecek. Bu işlem geri alınamaz. Devam edilsin mi?`;
                   })()
                 : "Bu çalışma kalıcı olarak silinecek. Bu işlem geri alınamaz. Devam edilsin mi?";
               if (!window.confirm(message)) return;
@@ -1180,7 +1184,6 @@ export default function AkisApp() {
                     boards: current.boards.filter((item) => item.projectId !== id),
                     mindMaps: current.mindMaps.filter((item) => item.projectId !== id),
                     issues: current.issues.filter((item) => item.projectId !== id),
-                    calendarEvents: current.calendarEvents.map((item) => item.projectId === id ? { ...item, projectId: undefined } : item),
                   };
                 }
                 if (kind === "board") return {
@@ -1225,15 +1228,20 @@ export default function AkisApp() {
               }));
               showToast(language === "tr" ? "Görev, toplam görev listesine eklendi" : "Task added to the total task list");
             }}
-            onSaveCalendarEvent={(event) => commit((current) => ({
-              ...current,
-              calendarEvents: current.calendarEvents.some((item) => item.id === event.id)
-                ? current.calendarEvents.map((item) => item.id === event.id ? { ...event, updatedAt: now() } : item)
-                : [...current.calendarEvents, { ...event, createdAt: event.createdAt || now(), updatedAt: now() }],
-            }))}
+            onSaveCalendarEvent={(event) => commitStore((current) => updateGlobalCalendarEvents(
+              current,
+              (events) => events.some((item) => item.id === event.id)
+                ? events.map((item) => item.id === event.id ? { ...event, updatedAt: now() } : item)
+                : [...events, { ...event, createdAt: event.createdAt || now(), updatedAt: now() }],
+              now(),
+            ))}
             onDeleteCalendarEvent={(eventId) => {
               if (!window.confirm(language === "tr" ? "Bu takvim kaydı silinsin mi?" : "Delete this calendar entry?")) return;
-              commit((current) => ({ ...current, calendarEvents: current.calendarEvents.filter((item) => item.id !== eventId) }));
+              commitStore((current) => updateGlobalCalendarEvents(
+                current,
+                (events) => events.filter((item) => item.id !== eventId),
+                now(),
+              ));
             }}
             onCreateIssue={(projectId, title) => {
               const issue = createProblemIssue(newId(), projectId, title, now());
@@ -1326,12 +1334,19 @@ export default function AkisApp() {
             }}
             onExport={() => exportWorkspace(data)}
             onImport={(imported) => {
-              pastRef.current = [...pastRef.current.slice(-39), data];
-              futureRef.current = [];
-              setWorkspaceStore((current) => current
-                ? updateActiveWorkspaceData(current, () => ({ ...imported, workspaceName: activeWorkspace!.name }), now())
-                : current);
-              setHistoryVersion((value) => value + 1);
+              commitStore((current) => {
+                const importedEvents = imported.calendarEvents;
+                const replaced = updateActiveWorkspaceData(
+                  current,
+                  () => ({ ...imported, workspaceName: activeWorkspace!.name, calendarEvents: [] }),
+                  now(),
+                );
+                return {
+                  ...replaced,
+                  calendarEvents: mergeCalendarEvents(replaced.calendarEvents, importedEvents, `import-${activeWorkspace!.id}`),
+                  updatedAt: now(),
+                };
+              });
               showToast(language === "tr" ? "Yedek başarıyla geri yüklendi" : "Backup restored successfully", true);
             }}
             onNewWorkspace={() => setModal({ type: "workspace" })}
@@ -1686,6 +1701,7 @@ function Topbar({
 function ShellContent({
   screen,
   data,
+  store,
   workspaces,
   activeWorkspaceId,
   language,
@@ -1727,6 +1743,7 @@ function ShellContent({
 }: {
   screen: Screen;
   data: AppData;
+  store: WorkspaceStore;
   workspaces: LocalWorkspace[];
   activeWorkspaceId: string;
   language: Language;
@@ -1771,6 +1788,7 @@ function ShellContent({
     return (
       <HomeScreen
         data={data}
+        store={store}
         onNavigate={onNavigate}
         onNewProject={() => onModal({ type: "project" })}
         onQuickTask={onQuickTask}
@@ -1778,7 +1796,7 @@ function ShellContent({
     );
   }
   if (screen.kind === "calendar") {
-    return <CalendarScreen data={data} onSave={onSaveCalendarEvent} onDelete={onDeleteCalendarEvent} onNewId={newId} />;
+    return <CalendarScreen store={store} initialEntryId={screen.entryId} onSave={onSaveCalendarEvent} onDelete={onDeleteCalendarEvent} onNewId={newId} />;
   }
   if (screen.kind === "issues") {
     return <ProblemsScreen key={screen.projectId ?? "all-projects"} data={data} initialProjectId={screen.projectId} onNavigate={onNavigate} onCreate={onCreateIssue} />;
@@ -1908,11 +1926,13 @@ function ShellContent({
 
 function HomeScreen({
   data,
+  store,
   onNavigate,
   onNewProject,
   onQuickTask,
 }: {
   data: AppData;
+  store: WorkspaceStore;
   onNavigate: (screen: Screen) => void;
   onNewProject: () => void;
   onQuickTask: (boardId: string, title: string) => void;
@@ -1955,7 +1975,7 @@ function HomeScreen({
   const financeValues = (metric: "activeWorkKurus" | "receivableKurus" | "collectedKurus") =>
     getPortfolioCurrencies(finance, metric).map((currency) => ({ currency, value: formatMoney(finance[currency][metric], currency, language) }));
   const portfolioIssueSummary = getPortfolioOpenIssueSummary(data);
-  const upcomingSevenDays = getUpcomingAgendaEntries(data, { days: 7 });
+  const upcomingSevenDays = getUpcomingAgendaEntries(store, { days: 7 });
   const hour = new Date().getHours();
   const greeting = language === "tr"
     ? hour < 12 ? "Günaydın" : hour < 18 ? "İyi günler" : "İyi akşamlar"
@@ -2059,7 +2079,7 @@ function HomeScreen({
 
       <section className="dashboard-grid attention">
         <PortfolioIssueSummaryPanel summary={portfolioIssueSummary} data={data} onNavigate={onNavigate} />
-        <UpcomingSevenDaysPanel entries={upcomingSevenDays} data={data} onNavigate={onNavigate} />
+        <UpcomingSevenDaysPanel entries={upcomingSevenDays} onNavigate={onNavigate} />
       </section>
 
       <section className="dashboard-grid lower">

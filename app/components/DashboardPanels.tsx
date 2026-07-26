@@ -160,9 +160,8 @@ function agendaDateLabel(date: string, locale: string, tr: boolean): { primary: 
 
 export function UpcomingSevenDaysPanel({
   entries,
-  data,
   onNavigate,
-}: CommonPanelProps & { entries: CalendarAgendaEntry[] }) {
+}: { entries: CalendarAgendaEntry[]; onNavigate: (screen: Screen) => void }) {
   const { language, locale } = useI18n();
   const tr = language === "tr";
   const visible = entries.slice(0, 6);
@@ -183,16 +182,16 @@ export function UpcomingSevenDaysPanel({
       <div className="seven-days-list">
         {visible.map((entry) => {
           const date = agendaDateLabel(entry.date, locale, tr);
-          const project = entry.projectId ? data.projects.find((item) => item.id === entry.projectId) : undefined;
-          const board = entry.kind === "task" ? data.boards.find((item) => item.id === entry.boardId) : undefined;
-          const context = [typeLabel(entry), project?.name, board?.title].filter(Boolean).join(" · ");
+          const context = entry.kind === "task"
+            ? [typeLabel(entry), entry.workspaceName, entry.projectName, entry.boardTitle].join(" · ")
+            : typeLabel(entry);
           const time = entry.kind === "event" && entry.startTime
             ? `${entry.startTime}${entry.endTime ? `–${entry.endTime}` : ""}`
             : tr ? "Tüm gün" : "All day";
           return (
-            <button key={entry.id} onClick={() => onNavigate(entry.kind === "task" ? { kind: "board", id: entry.boardId } : { kind: "calendar" })}>
+            <button key={entry.id} onClick={() => onNavigate({ kind: "calendar", entryId: entry.id })}>
               <time dateTime={entry.date}><strong>{date.primary}</strong><small>{date.secondary}</small></time>
-              <span className="seven-days-copy"><strong title={entry.title}>{entry.title}</strong><small title={context}>{context}</small></span>
+              <span className="seven-days-copy"><strong title={entry.title}>{entry.title}</strong><small title={context}>{entry.kind === "task" && <i className="agenda-workspace-dot" style={{ background: entry.workspaceColor }} />}{context}</small></span>
               <span className="seven-days-time"><Clock3 size={13} /> {time}</span>
               <ChevronRight size={15} />
             </button>

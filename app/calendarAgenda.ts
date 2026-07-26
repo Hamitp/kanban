@@ -1,10 +1,9 @@
-import type { AppData, CalendarEventType } from "./types";
+import type { CalendarEventType, WorkspaceStore } from "./types";
 
 interface AgendaEntryBase {
   id: string;
   title: string;
   date: string;
-  projectId?: string;
 }
 
 export interface CalendarEventAgendaEntry extends AgendaEntryBase {
@@ -18,7 +17,13 @@ export interface CalendarEventAgendaEntry extends AgendaEntryBase {
 
 export interface TaskDueAgendaEntry extends AgendaEntryBase {
   kind: "task";
+  workspaceId: string;
+  workspaceName: string;
+  workspaceColor: string;
+  projectId: string;
+  projectName: string;
   boardId: string;
+  boardTitle: string;
   taskId: string;
 }
 
@@ -46,55 +51,65 @@ function compareAgendaEntries(left: CalendarAgendaEntry, right: CalendarAgendaEn
     || left.title.localeCompare(right.title, "tr");
 }
 
-export function getCalendarAgendaEntries(data: AppData): CalendarAgendaEntry[] {
-  const visibleProjectIds = new Set(
-    data.projects.filter((project) => !project.archived).map((project) => project.id),
-  );
-  const entries: CalendarAgendaEntry[] = data.calendarEvents
+export function getCalendarAgendaEntries(store: WorkspaceStore): CalendarAgendaEntry[] {
+  const entries: CalendarAgendaEntry[] = store.calendarEvents
     .filter((event) => datePattern.test(event.date))
-    .filter((event) => !event.projectId || visibleProjectIds.has(event.projectId))
     .map((event) => ({
       kind: "event",
       id: `event-${event.id}`,
       eventId: event.id,
       title: event.title,
       date: event.date,
-      projectId: event.projectId,
       type: event.type,
       startTime: event.startTime,
       endTime: event.endTime,
       note: event.note,
     }));
 
-  data.boards
-    .filter((board) => !board.archived && visibleProjectIds.has(board.projectId))
-    .forEach((board) => {
-      const locatedTaskIds = new Set<string>();
-      board.columns.forEach((column) => {
-        column.taskIds.forEach((taskId) => {
-          if (locatedTaskIds.has(taskId)) return;
-          locatedTaskIds.add(taskId);
-          const task = board.tasks[taskId];
-          if (!task?.dueDate || !datePattern.test(task.dueDate)) return;
-          if (column.role === "done" || task.completedAt) return;
-          entries.push({
-            kind: "task",
-            id: `task-${board.id}-${task.id}`,
-            taskId: task.id,
-            boardId: board.id,
-            projectId: board.projectId,
-            title: task.title,
-            date: task.dueDate,
+  store.workspaces
+    .filter((workspace) => !workspace.archived)
+    .forEach((workspace) => {
+      const visibleProjects = new Map(
+        workspace.data.projects
+          .filter((project) => !project.archived)
+          .map((project) => [project.id, project]),
+      );
+      workspace.data.boards
+        .filter((board) => !board.archived && visibleProjects.has(board.projectId))
+        .forEach((board) => {
+          const project = visibleProjects.get(board.projectId)!;
+          const locatedTaskIds = new Set<string>();
+          board.columns.forEach((column) => {
+            column.taskIds.forEach((taskId) => {
+              if (locatedTaskIds.has(taskId)) return;
+              locatedTaskIds.add(taskId);
+              const task = board.tasks[taskId];
+              if (!task?.dueDate || !datePattern.test(task.dueDate)) return;
+              if (column.role === "done" || task.completedAt) return;
+              entries.push({
+                kind: "task",
+                id: `task-${workspace.id}-${board.id}-${task.id}`,
+                taskId: task.id,
+                boardId: board.id,
+                boardTitle: board.title,
+                projectId: board.projectId,
+                projectName: project.name,
+                workspaceId: workspace.id,
+                workspaceName: workspace.name,
+                workspaceColor: workspace.color,
+                title: task.title,
+                date: task.dueDate,
+              });
+            });
           });
         });
-      });
     });
 
   return entries.sort(compareAgendaEntries);
 }
 
 export function getUpcomingAgendaEntries(
-  data: AppData,
+  store: WorkspaceStore,
   options: { today?: Date; days?: number; limit?: number } = {},
 ): CalendarAgendaEntry[] {
   const today = options.today ?? new Date();
@@ -102,7 +117,7 @@ export function getUpcomingAgendaEntries(
   const end = options.days && options.days > 0
     ? localDateKey(addLocalDays(today, Math.floor(options.days) - 1))
     : undefined;
-  const entries = getCalendarAgendaEntries(data).filter(
+  const entries = getCalendarAgendaEntries(store).filter(
     (entry) => entry.date >= start && (!end || entry.date <= end),
   );
   return options.limit === undefined ? entries : entries.slice(0, Math.max(0, options.limit));

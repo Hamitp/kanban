@@ -44,7 +44,8 @@ Değişiklik olduğunda saatlik güvenlik kopyaları `Belgeler\Akış\Save\Backu
 - Proje ve göreve bağlanabilen sorun kayıtları; 5 Neden, balık kılçığı, A3, düzeltici aksiyon, etki doğrulaması ve öğrenilen dersler
 - Proje detayında açık sorun paneli; Genel Bakışta aktif projeler için kritik/yüksek, doğrulama ve geciken takip sayılarını içeren portföy sorun özeti
 - A3 yatay tek sayfa, gerçek balık kılçığı, görsel 5 Neden zinciri veya birleşik sorun çözme dosyasını Türkçe/İngilizce ve renkli/siyah-beyaz hazırlayan çevrimdışı PDF, baskı önizleme ve yazdırma
-- Toplantı, planlı iş ve not eklenebilen sade aylık takvim; görev son tarihlerinin otomatik görünümü ve Genel Bakışta birleşik **Önümüzdeki 7 Gün** gündemi
+- Tüm çalışma alanlarında değişmeyen ortak aylık ajanda; geçmiş/gelecek manuel kayıtları doğrudan düzenleme ve silme; aktif çalışma alanlarındaki görev son tarihlerini kaynak çalışma alanı, proje ve pano bilgisiyle gösterme
+- Aynı ortak veriyi kullanan Genel Bakış **Önümüzdeki 7 Gün** gündemi; Kanban kaynaklı kayıtlar için güvenli, salt-okunur ayrıntı görünümü
 - Görevin aktif çalışma süresi ve tamamlanma süresi geçmişi
 - Aktif, tamamlandı ve müşteriye teslim edildi proje aşamaları
 - Anlaşılan tutar, kısmi/tam tahsilat, bekleyen alacak ve tahsilat geçmişi
@@ -55,7 +56,7 @@ Değişiklik olduğunda saatlik güvenlik kopyaları `Belgeler\Akış\Save\Backu
 - Dört tema, kişisel profil adı ve erişilebilir klavye odağı
 - Atomik yerel kayıt, checksum doğrulaması, previous/yedek kurtarma ve tek uygulama örneği
 
-PDF raporları masaüstü uygulamasında otomatik olarak `Belgeler\Akış\Save\Exports\<Çalışma Alanı>` klasörüne kaydedilir. [v4.2.0 sürüm ayrıntılarını okuyun](docs/RELEASE_NOTES_v4.2.0.md).
+PDF raporları masaüstü uygulamasında otomatik olarak `Belgeler\Akış\Save\Exports\<Çalışma Alanı>` klasörüne kaydedilir. [v4.3.0 sürüm ayrıntılarını okuyun](docs/RELEASE_NOTES_v4.3.0.md).
 
 ### Kişi bazlı iş yükünü kullanma
 
@@ -125,7 +126,8 @@ When data changes, hourly safety copies are created under `Documents\Akış\Save
 - Project/task-linked problem records with 5 Whys, fishbone, A3, corrective tasks, effectiveness verification, and lessons learned
 - A project-level open-problems panel and a portfolio problem summary for active projects on Overview
 - Fully offline PDF, print preview and printing for a single-page landscape A3, a true fishbone diagram, a visual 5 Whys chain, or a combined problem-solving dossier; output can be Turkish/English and color/monochrome
-- A simple monthly calendar for meetings, planned work and notes, with automatically derived task due dates and a combined **Next 7 Days** agenda on Overview
+- One shared monthly agenda across every workspace, with direct editing/deletion of past or future manual entries and active task due dates labeled with their workspace, project, and board source
+- A combined **Next 7 Days** agenda on Overview using the same global data, plus safe read-only details for Kanban-derived entries
 - Elegant mind maps with collapsible details, auto layout, panning, and zoom
 - Task active-time and completion-time history
 - Active, completed, and delivered project stages
@@ -134,7 +136,7 @@ When data changes, hourly safety copies are created under `Documents\Akış\Save
 - Portfolio progress, cycle time, delivery rhythm, risk, and cash-flow insights, including per-person capacity compared by task count or effort points
 - Fully local atomic saving, integrity checks, and automatic recovery copies
 
-Desktop PDF reports are saved automatically under `Documents\Akış\Save\Exports\<Workspace>`. See the [v4.2.0 release notes](docs/RELEASE_NOTES_v4.2.0.md).
+Desktop PDF reports are saved automatically under `Documents\Akış\Save\Exports\<Workspace>`. See the [v4.3.0 release notes](docs/RELEASE_NOTES_v4.3.0.md).
 
 ### Using workload by person
 
