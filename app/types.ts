@@ -229,7 +229,6 @@ export interface CalendarEvent {
   startTime?: string;
   endTime?: string;
   type: CalendarEventType;
-  projectId?: string;
   note: string;
   createdAt: string;
   updatedAt: string;
@@ -247,6 +246,7 @@ export interface AppData {
   members: Member[];
   labels: LabelDefinition[];
   issues: ProblemIssue[];
+  /** Legacy workspace-level events retained only for v4 backup import and migration. */
   calendarEvents: CalendarEvent[];
   lastOpened?: { kind: ItemKind; id: string };
   updatedAt: string;
@@ -263,9 +263,11 @@ export interface LocalWorkspace {
 }
 
 export interface WorkspaceStore {
-  version: 4;
+  version: 5;
   activeWorkspaceId: string;
   workspaces: LocalWorkspace[];
+  /** Global manual agenda shared by every workspace. */
+  calendarEvents: CalendarEvent[];
   preferences: {
     language?: Language;
     defaultCurrency: CurrencyCode;
@@ -282,7 +284,7 @@ export type Screen =
   | { kind: "insights" }
   | { kind: "issues"; projectId?: string }
   | { kind: "issue"; id: string }
-  | { kind: "calendar" }
+  | { kind: "calendar"; entryId?: string }
   | { kind: "project"; id: string }
   | { kind: "board"; id: string }
   | { kind: "mindmap"; id: string }

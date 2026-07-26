@@ -216,10 +216,10 @@ fn validate_workspace(data: &Value) -> bool {
         return false;
     };
     let version = object.get("version").and_then(Value::as_u64);
-    if version != Some(2) && version != Some(3) && version != Some(4) {
+    if version != Some(2) && version != Some(3) && version != Some(4) && version != Some(5) {
         return false;
     }
-    if version == Some(3) || version == Some(4) {
+    if version == Some(3) || version == Some(4) || version == Some(5) {
         let Some(preferences) = object.get("preferences").and_then(Value::as_object) else {
             return false;
         };
@@ -236,6 +236,9 @@ fn validate_workspace(data: &Value) -> bool {
         {
             return false;
         }
+    }
+    if version == Some(5) && !object.get("calendarEvents").is_some_and(Value::is_array) {
+        return false;
     }
     let Some(active_workspace_id) = object.get("activeWorkspaceId").and_then(Value::as_str) else {
         return false;
@@ -1175,7 +1178,7 @@ mod tests {
 
     fn workspace_store(name: &str) -> Value {
         json!({
-            "version": 4,
+            "version": 5,
             "activeWorkspaceId": "workspace-personal",
             "workspaces": [{
                 "id": "workspace-personal",
@@ -1186,6 +1189,7 @@ mod tests {
                 "updatedAt": "2026-07-12T12:00:00.000Z",
                 "data": workspace_v2(name)
             }],
+            "calendarEvents": [],
             "preferences": {
                 "language": "en",
                 "defaultCurrency": "USD",
@@ -1254,14 +1258,14 @@ mod tests {
     }
 
     #[test]
-    fn accepts_and_round_trips_the_v4_workspace_store() {
+    fn accepts_and_round_trips_the_v5_workspace_store() {
         let root = tempdir().expect("temp dir");
         let paths = StoragePaths::under_documents(root.path());
         let runtime = StorageRuntime::default();
         let expected = workspace_store("Kişisel Alanım");
 
-        write_workspace_at(&paths, &runtime, expected.clone()).expect("v4 save");
-        let loaded = load_workspace_at(&paths, &runtime).expect("v4 load");
+        write_workspace_at(&paths, &runtime, expected.clone()).expect("v5 save");
+        let loaded = load_workspace_at(&paths, &runtime).expect("v5 load");
 
         assert_eq!(loaded.data, Some(expected));
         assert_eq!(loaded.recovery.status, "none");
@@ -1273,6 +1277,22 @@ mod tests {
         let object = legacy.as_object_mut().expect("workspace object");
         object.insert("version".into(), json!(2));
         object.remove("preferences");
+        assert!(validate_workspace(&legacy));
+    }
+
+    #[test]
+    fn still_accepts_the_v4_workspace_store_for_calendar_migration() {
+        let mut legacy = workspace_store("Kişisel Alanım");
+        let object = legacy.as_object_mut().expect("workspace object");
+        object.insert("version".into(), json!(4));
+        object.remove("calendarEvents");
+        legacy["workspaces"][0]["data"]["calendarEvents"] = json!([{
+            "id": "legacy-calendar-event",
+            "title": "Eski toplantı",
+            "date": "2026-07-13",
+            "type": "meeting",
+            "note": ""
+        }]);
         assert!(validate_workspace(&legacy));
     }
 

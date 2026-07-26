@@ -3896,24 +3896,39 @@ select:focus-visible {
 .calendar-weekdays, .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .calendar-weekdays { border-bottom: 1px solid var(--border); background: var(--surface-muted); }
 .calendar-weekdays span { padding: 9px; color: var(--text-faint); font-size: 10px; font-weight: 800; text-align: center; text-transform: uppercase; }
-.calendar-grid > button { min-height: 105px; display: flex; flex-direction: column; gap: 7px; padding: 8px; border: 0; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); background: transparent; color: var(--text); text-align: left; overflow: hidden; }
-.calendar-grid > button:hover { background: var(--surface-muted); }
-.calendar-grid > button.outside { opacity: .42; }
-.calendar-grid > button.today > strong { width: 25px; height: 25px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: white; }
-.calendar-cell-events { display: grid; gap: 3px; min-width: 0; }
-.calendar-cell-events i { overflow: hidden; padding: 3px 5px; border-radius: 4px; background: var(--accent-soft); color: var(--accent-text); font-size: 9px; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
-.calendar-cell-events i.meeting { background: var(--blue-soft); color: var(--blue); }
-.calendar-cell-events i.note { background: var(--warning-soft); color: var(--warning); }
-.calendar-cell-events i.task { background: var(--success-soft); color: var(--success); }
+.calendar-day { position: relative; min-height: 105px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); background: transparent; color: var(--text); overflow: hidden; }
+.calendar-day-create { position: absolute; z-index: 0; inset: 0; width: 100%; padding: 8px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.calendar-day-create:hover { background: var(--surface-muted); }
+.calendar-day-create:focus-visible { z-index: 2; outline: 2px solid var(--accent); outline-offset: -2px; }
+.calendar-day.outside { opacity: .42; }
+.calendar-day.today .calendar-day-create > strong { width: 25px; height: 25px; display: grid; place-items: center; border-radius: 50%; background: var(--accent); color: white; }
+.calendar-cell-events { position: relative; z-index: 1; display: grid; gap: 3px; min-width: 0; margin: 38px 8px 8px; pointer-events: none; }
+.calendar-entry-chip { min-width: 0; overflow: hidden; padding: 3px 5px; border: 0; border-radius: 4px; background: var(--accent-soft); color: var(--accent-text); font: inherit; font-size: 9px; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.calendar-entry-chip { pointer-events: auto; }
+.calendar-entry-chip:hover, .calendar-entry-chip:focus-visible { box-shadow: inset 0 0 0 1px currentColor; }
+.calendar-entry-chip.meeting { background: var(--blue-soft); color: var(--blue); }
+.calendar-entry-chip.note { background: var(--warning-soft); color: var(--warning); }
+.calendar-entry-chip.task { border-left: 3px solid var(--workspace-color, var(--success)); background: var(--success-soft); color: var(--success); }
 .upcoming-card { padding: 18px; align-self: start; }
 .upcoming-card > header { justify-content: flex-start; }
 .upcoming-list { display: grid; margin-top: 15px; }
-.upcoming-list article { display: grid; grid-template-columns: 48px minmax(0,1fr) auto; align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid var(--border); }
+.upcoming-entry { width: 100%; display: grid; grid-template-columns: 48px minmax(0,1fr); align-items: center; gap: 10px; padding: 12px 2px; border: 0; border-top: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.upcoming-entry:hover, .upcoming-entry:focus-visible { background: var(--surface-muted); }
 .upcoming-list time { color: var(--accent-text); font-size: 12px; font-weight: 800; text-transform: uppercase; }
-.upcoming-list article > div { min-width: 0; display: grid; gap: 3px; }
+.upcoming-entry-copy { min-width: 0; display: grid; gap: 3px; }
 .upcoming-list strong, .upcoming-list small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .upcoming-list small, .calendar-empty { color: var(--text-faint); }
 .event-editor { max-width: 590px; }
+.calendar-global-note, .calendar-readonly-note { margin: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface-muted); color: var(--text-soft); font-size: 12px; line-height: 1.5; }
+.task-due-details { max-width: 560px; }
+.task-due-details > header { align-items: flex-start; }
+.task-due-details h2 { max-width: 440px; overflow-wrap: anywhere; }
+.task-due-content dl { display: grid; margin: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.task-due-content dl > div { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 12px; padding: 11px 13px; border-top: 1px solid var(--border); }
+.task-due-content dl > div:first-child { border-top: 0; }
+.task-due-content dt { color: var(--text-faint); font-size: 11px; font-weight: 700; }
+.task-due-content dd { margin: 0; color: var(--text); font-size: 13px; font-weight: 650; overflow-wrap: anywhere; }
+.agenda-workspace-dot { width: 7px; height: 7px; display: inline-block; margin-right: 6px; border-radius: 50%; vertical-align: 1px; }
 
 .dashboard-grid.attention { grid-template-columns: minmax(0, 1.25fr) minmax(360px, 1fr); }
 .portfolio-issues-card,
@@ -4342,7 +4357,7 @@ select:focus-visible {
   .problem-create-fields { grid-template-columns: 1fr; }
   .problem-create-fields .primary-button { width: 100%; }
   .corrective-list > article { grid-template-columns: 1fr; }
-  .calendar-grid > button { min-height: 82px; }
+  .calendar-day { min-height: 82px; }
   .finance-metric + .finance-metric { border-left: 0; border-top: 1px solid var(--border); }
   .risk-list { grid-template-columns: 1fr; }
   .project-health-row { grid-template-columns: 48px minmax(0, 1fr) 18px; }
@@ -4408,8 +4423,12 @@ select:focus-visible {
   .segmented-control button { flex: 1; }
   .calendar-toolbar { flex-wrap: wrap; }
   .calendar-toolbar h2 { min-width: 145px; font-size: 15px; }
-  .calendar-grid > button { min-height: 66px; padding: 4px; }
-  .calendar-cell-events i { width: 8px; height: 8px; padding: 0; border-radius: 50%; font-size: 0; }
+  .calendar-day { min-height: 66px; }
+  .calendar-day-create { padding: 4px; }
+  .calendar-cell-events { margin: 31px 4px 4px; }
+  .calendar-entry-chip { width: 8px; height: 8px; padding: 0; border-radius: 50%; font-size: 0; }
+  .calendar-entry-chip.task { border-left: 0; box-shadow: inset 0 0 0 2px var(--workspace-color, var(--success)); }
+  .task-due-content dl > div { grid-template-columns: 1fr; gap: 4px; }
   .problem-row { grid-template-columns: 5px minmax(0,1fr) 18px; }
   .problem-row > .issue-status, .problem-row > div + span + span { display: none; }
   .dashboard-issue-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }

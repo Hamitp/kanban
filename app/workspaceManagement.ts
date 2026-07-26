@@ -1,4 +1,4 @@
-import type { AppData, CurrencyCode, Language, LocalWorkspace, WorkspaceStore } from "./types";
+import type { AppData, CalendarEvent, CurrencyCode, Language, LocalWorkspace, WorkspaceStore } from "./types";
 
 export const PERSONAL_WORKSPACE_NAME = "Kişisel Alanım";
 
@@ -7,9 +7,9 @@ export function createWorkspaceStoreFromLegacy(
   workspaceId = "workspace-personal",
   stamp = data.updatedAt,
 ): WorkspaceStore {
-  const migratedData = { ...data, workspaceName: PERSONAL_WORKSPACE_NAME };
+  const migratedData = { ...data, workspaceName: PERSONAL_WORKSPACE_NAME, calendarEvents: [] };
   return {
-    version: 4,
+    version: 5,
     activeWorkspaceId: workspaceId,
     workspaces: [{
       id: workspaceId,
@@ -20,6 +20,7 @@ export function createWorkspaceStoreFromLegacy(
       updatedAt: stamp,
       data: migratedData,
     }],
+    calendarEvents: data.calendarEvents ?? [],
     preferences: { defaultCurrency: "TRY", freshInstallation: false },
     updatedAt: stamp,
   };
@@ -41,7 +42,7 @@ export function createFreshWorkspaceStore(stamp = new Date().toISOString()): Wor
     updatedAt: stamp,
   };
   return {
-    version: 4,
+    version: 5,
     activeWorkspaceId: "workspace-personal",
     workspaces: [{
       id: "workspace-personal",
@@ -52,7 +53,44 @@ export function createFreshWorkspaceStore(stamp = new Date().toISOString()): Wor
       updatedAt: stamp,
       data,
     }],
+    calendarEvents: [],
     preferences: { defaultCurrency: "TRY", freshInstallation: true },
+    updatedAt: stamp,
+  };
+}
+
+export function mergeCalendarEvents(
+  existing: CalendarEvent[],
+  incoming: CalendarEvent[],
+  collisionScope = "imported",
+): CalendarEvent[] {
+  const usedIds = new Set(existing.map((event) => event.id));
+  const merged = [...existing];
+  incoming.forEach((event) => {
+    let id = event.id;
+    if (usedIds.has(id)) {
+      const base = `${event.id}-${collisionScope}`;
+      id = base;
+      let suffix = 2;
+      while (usedIds.has(id)) {
+        id = `${base}-${suffix}`;
+        suffix += 1;
+      }
+    }
+    usedIds.add(id);
+    merged.push(id === event.id ? event : { ...event, id });
+  });
+  return merged;
+}
+
+export function updateGlobalCalendarEvents(
+  store: WorkspaceStore,
+  updater: (events: CalendarEvent[]) => CalendarEvent[],
+  stamp: string,
+): WorkspaceStore {
+  return {
+    ...store,
+    calendarEvents: updater(store.calendarEvents),
     updatedAt: stamp,
   };
 }

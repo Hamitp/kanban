@@ -7,6 +7,7 @@ const {
   createWorkspaceStoreFromLegacy,
   deleteArchivedWorkspace,
   getActiveWorkspace,
+  mergeCalendarEvents,
   renameWorkspace,
   restoreWorkspace,
   switchWorkspace,
@@ -35,7 +36,7 @@ test("v1 data migrates losslessly into the named personal workspace", () => {
   const store = normalizeWorkspaceStore(legacy);
 
   assert.ok(store);
-  assert.equal(store.version, 4);
+  assert.equal(store.version, 5);
   assert.deepEqual(store.preferences, { defaultCurrency: "TRY", freshInstallation: false });
   assert.equal(store.workspaces.length, 1);
   assert.equal(store.workspaces[0].name, "Kişisel Alanım");
@@ -46,10 +47,11 @@ test("v1 data migrates losslessly into the named personal workspace", () => {
   assert.equal(store.workspaces[0].data.boards[0].tasks["task-1"].effortPoints, 1);
   assert.deepEqual(store.workspaces[0].data.issues, []);
   assert.deepEqual(store.workspaces[0].data.calendarEvents, []);
+  assert.deepEqual(store.calendarEvents, []);
   assert.equal(legacy.workspaceName, "Eski Alan");
 });
 
-test("v2 workspace stores migrate to v4 without changing workspace content", () => {
+test("v2 workspace stores migrate to v5 without changing workspace content", () => {
   const stamp = "2026-04-01T00:00:00.000Z";
   const v3 = createWorkspaceStoreFromLegacy(legacyData(), "personal", stamp);
   const v2 = structuredClone(v3);
@@ -57,10 +59,36 @@ test("v2 workspace stores migrate to v4 without changing workspace content", () 
   v2.version = 2;
   const migrated = normalizeWorkspaceStore(v2);
   assert.ok(migrated);
-  assert.equal(migrated.version, 4);
+  assert.equal(migrated.version, 5);
   assert.equal(migrated.preferences.defaultCurrency, "TRY");
   assert.equal(migrated.preferences.language, undefined);
   assert.equal(migrated.workspaces[0].data.projects[0].name, "Özel Proje");
+});
+
+test("v4 workspace calendars migrate globally without losing colliding records", () => {
+  const stamp = "2026-04-02T00:00:00.000Z";
+  const base = createWorkspaceStoreFromLegacy(legacyData(), "personal", stamp);
+  const work = createBlankWorkspace("work", "İş", "#2f8c6b", getActiveWorkspace(base).data, stamp);
+  const sharedIdEvent = { id: "same-id", title: "Kişisel toplantı", date: "2026-04-03", type: "meeting", note: "", createdAt: stamp, updatedAt: stamp };
+  base.workspaces[0].data.calendarEvents = [sharedIdEvent];
+  work.data.calendarEvents = [{ ...sharedIdEvent, title: "İş toplantısı" }];
+  const v4 = { ...base, version: 4, workspaces: [...base.workspaces, work] };
+  delete v4.calendarEvents;
+
+  const migrated = normalizeWorkspaceStore(v4);
+  assert.ok(migrated);
+  assert.equal(migrated.version, 5);
+  assert.deepEqual(migrated.calendarEvents.map((event) => event.title), ["Kişisel toplantı", "İş toplantısı"]);
+  assert.equal(new Set(migrated.calendarEvents.map((event) => event.id)).size, 2);
+  assert.equal(migrated.workspaces.every((workspace) => workspace.data.calendarEvents.length === 0), true);
+});
+
+test("calendar imports preserve every record when identifiers collide", () => {
+  const existing = [{ id: "event-1", title: "Existing" }];
+  const incoming = [{ id: "event-1", title: "Imported A" }, { id: "event-1", title: "Imported B" }];
+  const merged = mergeCalendarEvents(existing, incoming, "backup");
+  assert.deepEqual(merged.map((event) => event.title), ["Existing", "Imported A", "Imported B"]);
+  assert.deepEqual(merged.map((event) => event.id), ["event-1", "event-1-backup", "event-1-backup-2"]);
 });
 
 test("new workspaces are blank and stay isolated from personal data", () => {
@@ -82,7 +110,7 @@ test("workspaces can be named, archived, restored, and only archived ones delete
   const stamp = "2026-03-01T00:00:00.000Z";
   const personal = createWorkspaceStoreFromLegacy(legacyData(), "personal", stamp);
   const work = createBlankWorkspace("work", "İş", "#4f8da8", getActiveWorkspace(personal).data, stamp);
-  let store = { ...personal, workspaces: [...personal.workspaces, work] };
+  let store = { ...personal, calendarEvents: [{ id: "global-event", title: "Ortak kayıt" }], workspaces: [...personal.workspaces, work] };
   store = renameWorkspace(store, "work", "Denar Ekibi", stamp);
   store = switchWorkspace(store, "work", stamp);
   store = archiveWorkspace(store, "work", stamp);
@@ -97,6 +125,7 @@ test("workspaces can be named, archived, restored, and only archived ones delete
   store = archiveWorkspace(store, "work", stamp);
   store = deleteArchivedWorkspace(store, "work", stamp);
   assert.deepEqual(store.workspaces.map((item) => item.id), ["personal"]);
+  assert.deepEqual(store.calendarEvents.map((event) => event.id), ["global-event"]);
   assert.equal(archiveWorkspace(store, "personal", stamp), store);
 });
 
