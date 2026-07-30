@@ -127,11 +127,43 @@ function taskScopeDate({ task, currentRole }: BurnupTask): { date?: string; appr
   return { approximate: false };
 }
 
-function taskCompletionDate({ task }: BurnupTask): string | undefined {
-  return task.completedAt
-    ?? [...(task.transitions ?? [])]
-      .filter((event) => event.toRole === "done")
-      .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))[0]?.occurredAt;
+interface TaskCompletionEvent {
+  occurredAt: string;
+  done: boolean;
+}
+
+function taskCompletionEvents({ task, currentRole }: BurnupTask): TaskCompletionEvent[] {
+  let transitions = [...(task.transitions ?? [])]
+    .filter((event) => event.toRole)
+    .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
+  const hasExplicitDoneTransition = transitions.some((event) =>
+    event.toRole === "done" && event.inferred !== true,
+  );
+
+  // Older Save files can have an inferred initial `done` transition at the
+  // task creation time and a more accurate completedAt timestamp. In that
+  // case completedAt is the real completion event.
+  if (task.completedAt && !hasExplicitDoneTransition) {
+    transitions = transitions.filter((event) =>
+      !(event.toRole === "done" && event.inferred === true),
+    );
+  }
+
+  const events: TaskCompletionEvent[] = transitions.map((event) => ({
+    occurredAt: event.occurredAt,
+    done: event.toRole === "done",
+  }));
+  if (task.completedAt && !hasExplicitDoneTransition) {
+    events.push({ occurredAt: task.completedAt, done: true });
+  }
+  if (events.length === 0 && currentRole) {
+    events.push({ occurredAt: task.createdAt, done: currentRole === "done" });
+  }
+  return events.sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
+}
+
+function taskIsCompletedAt(events: TaskCompletionEvent[], endOfDay: string): boolean {
+  return events.filter((event) => event.occurredAt <= endOfDay).at(-1)?.done === true;
 }
 
 function dateKey(date: Date): string {
@@ -154,7 +186,7 @@ export function getProjectBurnup(
   const scoped = tasks.map((item) => ({
     ...item,
     scope: taskScopeDate(item),
-    completedAt: taskCompletionDate(item),
+    completionEvents: taskCompletionEvents(item),
     weight: mode === "points" ? taskEffort(item.task) : 1,
   })).filter((item) => item.scope.date);
   const earliest = scoped.map((item) => item.scope.date!).sort()[0] ?? dateKey(today);
@@ -167,7 +199,9 @@ export function getProjectBurnup(
     const key = dateKey(cursor);
     const endOfDay = `${key}T23:59:59.999`;
     const scope = scoped.filter((item) => item.scope.date! <= endOfDay).reduce((sum, item) => sum + item.weight, 0);
-    const completed = scoped.filter((item) => item.completedAt && item.completedAt <= endOfDay).reduce((sum, item) => sum + item.weight, 0);
+    const completed = scoped
+      .filter((item) => taskIsCompletedAt(item.completionEvents, endOfDay))
+      .reduce((sum, item) => sum + item.weight, 0);
     points.push({
       date: key,
       label: new Intl.DateTimeFormat(options.language === "en" ? "en-GB" : "tr-TR", { day: "numeric", month: "short" }).format(cursor),

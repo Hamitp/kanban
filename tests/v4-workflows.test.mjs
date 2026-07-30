@@ -69,6 +69,72 @@ test("burn-up excludes backlog and supports task and effort views", () => {
   assert.deepEqual({ total: pointView.total, completed: pointView.completed, remaining: pointView.remaining }, { total: 8, completed: 5, remaining: 3 });
 });
 
+test("burn-up removes a reopened task from completed scope and restores it when completed again", () => {
+  const data = workspaceWithTasks();
+  const board = data.boards[0];
+  board.columns.find((column) => column.id === "done").taskIds = [];
+  board.columns.find((column) => column.id === "planned").taskIds.push("t2");
+  board.tasks.t2.completedAt = undefined;
+  board.tasks.t2.transitions.push({
+    id: "x4",
+    fromColumnId: "done",
+    toColumnId: "planned",
+    fromRole: "done",
+    toRole: "planned",
+    occurredAt: "2026-07-07T09:00:00.000Z",
+  });
+
+  const reopened = getProjectBurnup(data, "p1", {
+    today: new Date("2026-07-08T12:00:00.000Z"),
+    days: 7,
+  });
+  assert.equal(reopened.points.find((point) => point.date === "2026-07-05").completed, 1);
+  assert.equal(reopened.points.find((point) => point.date === "2026-07-06").completed, 1);
+  assert.equal(reopened.points.find((point) => point.date === "2026-07-07").completed, 0);
+  assert.deepEqual(
+    { total: reopened.total, completed: reopened.completed, remaining: reopened.remaining, progress: reopened.progress },
+    { total: 2, completed: 0, remaining: 2, progress: 0 },
+  );
+
+  board.columns.find((column) => column.id === "planned").taskIds = ["t1"];
+  board.columns.find((column) => column.id === "done").taskIds = ["t2"];
+  board.tasks.t2.completedAt = "2026-07-08T10:00:00.000Z";
+  board.tasks.t2.transitions.push({
+    id: "x5",
+    fromColumnId: "planned",
+    toColumnId: "done",
+    fromRole: "planned",
+    toRole: "done",
+    occurredAt: "2026-07-08T10:00:00.000Z",
+  });
+  const completedAgain = getProjectBurnup(data, "p1", {
+    today: new Date("2026-07-08T12:00:00.000Z"),
+    days: 7,
+  });
+  assert.equal(completedAgain.points.at(-1).completed, 1);
+  assert.equal(completedAgain.progress, 50);
+});
+
+test("burn-up uses the accurate completedAt date for legacy inferred done tasks", () => {
+  const data = workspaceWithTasks();
+  const task = data.boards[0].tasks.t2;
+  task.transitions = [{
+    id: "legacy-t2",
+    toColumnId: "done",
+    toRole: "done",
+    occurredAt: task.createdAt,
+    inferred: true,
+  }];
+  task.completedAt = "2026-07-05T09:00:00.000Z";
+
+  const burnup = getProjectBurnup(data, "p1", {
+    today: new Date("2026-07-06T12:00:00.000Z"),
+    days: 6,
+  });
+  assert.equal(burnup.points.find((point) => point.date === "2026-07-04").completed, 0);
+  assert.equal(burnup.points.find((point) => point.date === "2026-07-05").completed, 1);
+});
+
 test("burn-up supports short 7, 15 and 21 day decision windows", () => {
   const data = workspaceWithTasks();
   const today = new Date("2026-07-10T12:00:00.000Z");
